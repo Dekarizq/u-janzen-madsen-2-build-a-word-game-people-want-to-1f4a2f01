@@ -1,0 +1,35 @@
+# Tumblewords
+
+A word game with a chain twist: letters rain into a tray, and you type words from the
+letters on the tray — but every new word must start with the last letter of the word
+before it. Each link in the chain multiplies the score: ×2, ×3, ×4…
+
+## How to play
+
+- Letters fall into the 7-column tray. Type letters on your keyboard to spell a word
+  from the letters in the tray (each keystroke claims the lowest matching tile).
+- Press **Enter** to submit. A word counts when it is 3+ letters and on the word list
+  (4,000 common English words, `game/src/dictionary.js`).
+- A submitted word clears its letters from the tray and scores
+  (sum of letter values) × (word length) × (chain multiplier).
+- **Backspace** takes back the last letter, **Esc** clears the word, **P** pauses.
+
+## The twist: the chain
+
+After your first word, the next word must start with its last letter — `CRANE` →
+`EAGER` → `RUST`… Break the chain and the multiplier resets to ×1. Gold letters are
+worth double. Plan two words ahead: a short word that ends on a friendly letter keeps
+the chain alive; a long word ending on Q or Z can strand you.
+
+## Losing
+
+A letter falling into a full column spills the tray and costs 1 of 3 lives. Each round
+(60 seconds) the letters fall faster, and every 25 seconds a surge drops three letters
+at once. Game over shows your final score, words found, and best word.
+
+## Play it
+
+Serve `game/` with any static server — `node serve.ts` serves it on
+http://localhost:8080 — and open `index.html` in desktop Chrome. No network, no build
+step, no install. `?shot=start|play|end&seed=N` stages the title, mid-game, and
+game-over scenes for screenshots.
