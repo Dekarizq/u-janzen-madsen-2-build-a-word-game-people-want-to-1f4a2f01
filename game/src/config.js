@@ -15,17 +15,30 @@ export const LIVES = 3;
 export const ROUND_SECONDS = 60;
 export const MAX_ROUND = 12;
 
-/** Letters fall one at a time this often at first, faster every round; a surge drops three at once. */
-export const SPAWN = { firstInterval: 1.15, perRound: 0.88, minInterval: 0.4, surgeEvery: 25 };
+/** Letters fall one at a time this often at first, faster every round; a surge drops three at once.
+ * 1.6 s (was 1.15 s): the first seconds used to be a panic — a player needs time to read the
+ * tray, spot a word and keep the chain alive before the next letter drops. */
+export const SPAWN = { firstInterval: 1.6, perRound: 0.88, minInterval: 0.4, surgeEvery: 25 };
 
-/** How many letters the tray starts with, so the first word is spellable at once. */
-export const START_LETTERS = 14;
+/** How many letters the tray starts with, so the first word is spellable at once.
+ * 8 (was 14): a tray a quarter full at the start left no breathing room for the first two
+ * words, which are the ones that start a chain. */
+export const START_LETTERS = 8;
+
+/** The score to aim for in each round: a small target at the start of every round, so there
+ * is always something concrete to chase besides "don't spill". Rounds past 12 reuse the last. */
+export const ROUND_GOALS = {
+  1: 500, 2: 1500, 3: 3000, 4: 5000, 5: 7500, 6: 10000,
+  7: 13000, 8: 17000, 9: 21000, 10: 26000, 11: 31000, 12: 37000,
+};
 
 /** A word must be at least this long and on the word list to count. */
 export const MIN_WORD = 3;
 
-/** A golden letter is worth double; this often a falling letter is golden. */
-export const GOLDEN_CHANCE = 0.07;
+/** A golden letter is worth double; this often a falling letter is golden.
+ * 15% (was 7%): gold letters are the small dopamine hit that makes a player reach for a
+ * longer word instead of the safe three-letter chain-keeper. */
+export const GOLDEN_CHANCE = 0.15;
 
 /** Scrabble-style letter values. */
 export const LETTER_VALUES = {

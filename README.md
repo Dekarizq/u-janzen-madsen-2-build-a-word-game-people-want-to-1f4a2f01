@@ -27,11 +27,24 @@ After your first word, the next word must start with its last letter — `CRANE`
 worth double. Plan two words ahead: a short word that ends on a friendly letter keeps
 the chain alive; a long word ending on Q or Z can strand you.
 
+The letter you must play next is the biggest thing on screen: a pulsing badge in the
+HUD (`NEXT WORD STARTS WITH "E" ×3`) and a matching tile in the side panel. Every
+submit answers on the spot — a scored word flashes the tray green and floats its
+`+points!` off the word bar; a word that is not in the dictionary says so plainly
+(`NOT IN DICTIONARY`), and a valid word that breaks the chain says `CHAIN BROKEN`
+instead of resetting the multiplier in silence.
+
+## Round goals
+
+Each round (60 seconds) sets a score goal — Round 1: 500, Round 2: 1,500, and so on —
+shown under the timer and checked off when you hit it. The letters fall faster every
+round, and every 25 seconds a surge drops three letters at once.
+
 ## Losing
 
-A letter falling into a full column spills the tray and costs 1 of 3 lives. Each round
-(60 seconds) the letters fall faster, and every 25 seconds a surge drops three letters
-at once. Game over shows your final score, words found, and best word.
+A letter falling into a full column spills the tray and costs 1 of 3 lives. Game over
+shows your final score, words found, best word, and Fun Stats: longest word, max
+chain, and total words.
 
 ## Play it
 

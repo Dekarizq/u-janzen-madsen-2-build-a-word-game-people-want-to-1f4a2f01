@@ -117,6 +117,16 @@ export function createRenderer(canvas) {
     for (const column of state.columns) {
       for (const tile of column) drawTile(tile, shakeX);
     }
+    // Tray flash: a green glow on a scored word, red on a rejected one, fading fast.
+    if (state.flash > 0) {
+      context.save();
+      context.globalAlpha = Math.min(1, state.flash * 2);
+      context.strokeStyle = state.flashGood ? PALETTE.good : PALETTE.bad;
+      context.lineWidth = 5;
+      roundRect(context, TRAY.x - 10, TRAY.y - 10, width + 20, height + 20, 12);
+      context.stroke();
+      context.restore();
+    }
   }
 
   function drawHud(state) {
@@ -135,6 +145,35 @@ export function createRenderer(canvas) {
     context.fillRect(barX, 56, barWidth, 8);
     context.fillStyle = PALETTE.accent;
     context.fillRect(barX, 56, barWidth * (state.timeLeft / ROUND_SECONDS), 8);
+    // Round goal, under the timer: the small target this round is chasing.
+    text(
+      state.goalMet ? `GOAL ${state.roundGoal} ✓` : `GOAL ${state.roundGoal}`,
+      FIELD.width / 2, 68, 14, state.goalMet ? PALETTE.good : PALETTE.muted, 'center',
+    );
+    drawChainBadge(state);
+  }
+
+  // The chain, in the HUD where the eyes already are: the letter the next word must
+  // start with, big enough to read at a glance, pulsing while a chain is alive. It used
+  // to live only in the side panel, where a player mid-word never looked. Placed in the
+  // free HUD space right of the round timer, clear of the tray below (which starts at
+  // y=92) and of the lives at the far right.
+  function drawChainBadge(state) {
+    const cx = 880;
+    const pulse = state.chain >= 2 ? 1 + 0.1 * Math.sin(state.time * 6) : 1;
+    if (state.chainLetter === '') {
+      text('CHAIN: spell any word to start one', cx, 20, 16, PALETTE.muted, 'center');
+      return;
+    }
+    text('NEXT WORD STARTS WITH', cx, 12, 14, PALETTE.muted, 'center');
+    const size = Math.round(36 * pulse);
+    context.font = `bold ${size}px ${FONT}`;
+    context.fillStyle = PALETTE.chain;
+    context.textAlign = 'right';
+    context.fillText(`"${state.chainLetter}"`, cx - 4, 32);
+    context.font = `bold 22px ${FONT}`;
+    context.textAlign = 'left';
+    context.fillText(`×${Math.max(state.chain, 1)}`, cx + 4, 40);
   }
 
   function drawSidePanels(state) {
@@ -154,6 +193,16 @@ export function createRenderer(canvas) {
       'the word list, scores.',
     ];
     leftLines.forEach((line, index) => text(line, 24, 132 + index * 26, 19, PALETTE.muted, 'left'));
+    // The next chain letter again, as a big tile: a player who misses the HUD badge
+    // still cannot miss the letter they must play next.
+    if (state.chainLetter) {
+      text('NEXT LETTER', 24, 410, 16, PALETTE.chain, 'left');
+      context.fillStyle = PALETTE.chain;
+      roundRect(context, 24, 432, 64, 64, 12);
+      context.fill();
+      text(state.chainLetter, 56, 442, 44, '#232838', 'center');
+      text(`CHAIN ×${Math.max(state.chain, 1)}`, 100, 452, 22, PALETTE.chain, 'left');
+    }
     // Right: words found so far.
     text('WORDS FOUND', 904, 100, 20, PALETTE.accent, 'left');
     text(`Best: ${state.bestWord ? `"${state.bestWord}" +${state.bestWordPoints}` : '—'}`, 904, 132, 19, PALETTE.text, 'left');
@@ -169,6 +218,24 @@ export function createRenderer(canvas) {
     context.fillStyle = PALETTE.panel;
     roundRect(context, barX, barY, barWidth, barHeight, 12);
     context.fill();
+    // Word-bar flash: green border on a scored word, red on a rejected one.
+    if (state.flash > 0) {
+      context.save();
+      context.globalAlpha = Math.min(1, state.flash * 2);
+      context.strokeStyle = state.flashGood ? PALETTE.good : PALETTE.bad;
+      context.lineWidth = 4;
+      roundRect(context, barX, barY, barWidth, barHeight, 12);
+      context.stroke();
+      context.restore();
+    }
+    // Floating score: the points of the last word rise off the bar and fade.
+    if (state.floatText && state.floatTimer > 0) {
+      const rise = (1.2 - state.floatTimer) * 45;
+      context.save();
+      context.globalAlpha = Math.min(1, state.floatTimer);
+      text(state.floatText, FIELD.width / 2, barY - 14 - rise, 32, PALETTE.tileGolden, 'center');
+      context.restore();
+    }
     context.textBaseline = 'alphabetic';
     if (state.currentWord === '') {
       text('Type letters from the tray…', FIELD.width / 2, barY + 40, 24, PALETTE.muted, 'center');
@@ -209,8 +276,10 @@ export function createRenderer(canvas) {
     'THE TWIST: chain your words! Each new word must',
     'start with the last letter of the one before it.',
     'Every link doubles the fun: ×2, ×3, ×4…',
+    'The big letter in the HUD shows what to play next.',
     '',
-    'Gold letters are worth double. 3 lives: a letter',
+    'Each round sets a score goal — hit it. Gold',
+    'letters are worth double. 3 lives: a letter',
     'falling into a full column costs one.',
   ];
 
@@ -238,6 +307,10 @@ export function createRenderer(canvas) {
         bestLabel(best),
         `${state.wordsFound} words found`,
         state.bestWord ? `Best word: "${state.bestWord}" (+${state.bestWordPoints})` : 'No word scored — the tray won.',
+        '',
+        state.longestWord
+          ? `FUN STATS: longest "${state.longestWord}" (${state.longestWord.length}) · max chain ×${Math.max(state.maxChain, 1)} · ${state.wordsFound} words`
+          : `FUN STATS: max chain ×${Math.max(state.maxChain, 1)} · ${state.wordsFound} words`,
         '',
       ];
       drawPanel('Game over', lines, 'Press Space or click to play again');

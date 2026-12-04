@@ -2,7 +2,7 @@
 // words that link last-letter to first-letter multiplies the score. One spill (a letter
 // falling into a full column) costs a life; three spills end the game.
 import {
-  LIVES, MAX_ROUND, MIN_WORD, ROUND_SECONDS, SPAWN, START_LETTERS, TRAY,
+  LIVES, MAX_ROUND, MIN_WORD, ROUND_GOALS, ROUND_SECONDS, SPAWN, START_LETTERS, TRAY,
 } from './config.js';
 import { WORD_SET } from './dictionary.js';
 import { drawLetter, tileValue } from './letters.js';
@@ -56,14 +56,25 @@ export function createWorld(random) {
     timeLeft: ROUND_SECONDS,
     chain: 0,
     chainLetter: '',
+    maxChain: 0,
     wordsFound: 0,
     bestWord: '',
     bestWordPoints: 0,
+    longestWord: '',
     lastWords: [],
     currentWord: '',
     claimed: [],
     feedback: '',
     feedbackGood: true,
+    // Tray flash: a short green/red glow after a submit, so every move reads at a glance.
+    flash: 0,
+    flashGood: true,
+    // Floating score: the "+450!" text the renderer lifts off the word bar after a word.
+    floatText: '',
+    floatTimer: 0,
+    // Round goal: the score this round is aiming for, and whether it has been hit already.
+    roundGoal: ROUND_GOALS[1],
+    goalMet: false,
     shake: 0,
     spawnTimer: SPAWN.firstInterval,
     surgeTimer: SPAWN.surgeEvery,
@@ -116,14 +127,22 @@ export function createWorld(random) {
     state.timeLeft = ROUND_SECONDS;
     state.chain = 0;
     state.chainLetter = '';
+    state.maxChain = 0;
     state.wordsFound = 0;
     state.bestWord = '';
     state.bestWordPoints = 0;
+    state.longestWord = '';
     state.lastWords = [];
     state.currentWord = '';
     state.claimed = [];
     state.feedback = 'Type a word from the falling letters, then press Enter.';
     state.feedbackGood = true;
+    state.flash = 0;
+    state.flashGood = true;
+    state.floatText = '';
+    state.floatTimer = 0;
+    state.roundGoal = ROUND_GOALS[1];
+    state.goalMet = false;
     state.shake = 0;
     state.spawnInterval = SPAWN.firstInterval;
     state.spawnTimer = SPAWN.firstInterval;
@@ -168,24 +187,34 @@ export function createWorld(random) {
     state.currentWord = '';
   }
 
-  /** Submit the typed word: score it, clear its tiles, and grow (or break) the chain. */
+  /** Submit the typed word: score it, clear its tiles, and grow (or break) the chain.
+   * A rejected word says exactly why — NOT IN DICTIONARY vs CHAIN BROKEN are different
+   * failures, and a player who cannot tell them apart thinks the game is broken. */
   function submitWord() {
     const word = state.currentWord;
     if (word.length < MIN_WORD) {
       state.feedback = `"${word}" is too short — words need ${MIN_WORD}+ letters.`;
       state.feedbackGood = false;
+      state.flash = 0.4;
+      state.flashGood = false;
       state.shake = 0.3;
       return 0;
     }
     if (!WORD_SET.has(word.toLowerCase())) {
-      state.feedback = `"${word}" is not in the word list — try another.`;
+      state.feedback = `"${word}" — NOT IN DICTIONARY. It is a real word, but not on this game's list — try another.`;
       state.feedbackGood = false;
+      state.flash = 0.4;
+      state.flashGood = false;
       state.shake = 0.3;
       return 0;
     }
     const base = state.claimed.reduce((sum, tile) => sum + tileValue(tile), 0);
     const links = state.chain > 0 && word[0] === state.chainLetter;
+    const broken = state.chain > 0 && !links;
+    const brokenLetter = state.chainLetter;
     state.chain = links ? state.chain + 1 : 1;
+    if (state.chain > state.maxChain) state.maxChain = state.chain;
+    if (word.length > state.longestWord.length) state.longestWord = word;
     const points = base * word.length * state.chain;
     state.score += points;
     state.wordsFound += 1;
@@ -196,9 +225,23 @@ export function createWorld(random) {
     state.lastWords.unshift(`${word} +${points}`);
     if (state.lastWords.length > 5) state.lastWords.pop();
     state.chainLetter = word[word.length - 1];
-    state.feedback = links
-      ? `+${points}  "${word}" — CHAIN ×${state.chain}! Next word starts with "${state.chainLetter}".`
-      : `+${points}  "${word}" — start a chain: next word starts with "${state.chainLetter}".`;
+    state.floatText = `+${points}!`;
+    state.floatTimer = 1.2;
+    state.flash = 0.4;
+    state.flashGood = true;
+    if (links) {
+      state.feedback = `+${points}  "${word}" — CHAIN ×${state.chain}! Next word starts with "${state.chainLetter}".`;
+    } else if (broken) {
+      // The word scores, but it did not start with the chain letter, so the multiplier
+      // restarts at ×1 — say so out loud instead of resetting it silently.
+      state.feedback = `+${points}  "${word}" — CHAIN BROKEN! It needed to start with "${brokenLetter}". New chain ×1 — next word starts with "${state.chainLetter}".`;
+    } else {
+      state.feedback = `+${points}  "${word}" — start a chain: next word starts with "${state.chainLetter}".`;
+    }
+    if (!state.goalMet && state.score >= state.roundGoal) {
+      state.goalMet = true;
+      state.feedback += `  GOAL HIT — ${state.roundGoal} points!`;
+    }
     state.feedbackGood = true;
     for (const tile of state.claimed) {
       const column = state.columns[tile.column];
@@ -214,6 +257,8 @@ export function createWorld(random) {
   function step(dt, attract) {
     state.time += dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
+    if (state.flash > 0) state.flash = Math.max(0, state.flash - dt);
+    if (state.floatTimer > 0) state.floatTimer = Math.max(0, state.floatTimer - dt);
     settleTiles(dt);
     let events = 0;
     state.spawnTimer -= dt;
@@ -239,7 +284,9 @@ export function createWorld(random) {
         if (state.round < MAX_ROUND) {
           state.round += 1;
           state.spawnInterval = Math.max(SPAWN.minInterval, state.spawnInterval * SPAWN.perRound);
-          state.feedback = `Round ${state.round} — the letters fall faster!`;
+          state.roundGoal = ROUND_GOALS[state.round] ?? ROUND_GOALS[MAX_ROUND];
+          state.goalMet = state.score >= state.roundGoal;
+          state.feedback = `Round ${state.round} — GOAL: score ${state.roundGoal}! The letters fall faster!`;
           state.feedbackGood = true;
           events |= EVENT_ROUND;
         }

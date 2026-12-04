@@ -80,8 +80,16 @@ export function stageShot(name, world, trayLettersFn, random) {
     return { screen: SCREEN_OVER, best: world.state.score };
   }
   botPlay(world, trayLettersFn, random, PLAY_SECONDS);
-  // Leave a word half-typed, so the play shot shows the word bar in use.
+  // The last scored word's floating "+N!" has usually faded by now, so re-raise it:
+  // the play shot should show the floating score, not just the word bar.
   const state = world.state;
+  if (state.lastWords.length > 0) {
+    const match = state.lastWords[0].match(/\+(\d+)$/);
+    if (match) {
+      state.floatText = `+${match[1]}!`;
+      state.floatTimer = 1.0;
+    }
+  }
   const word = pickWord(state, trayLettersFn(state), random);
   if (word !== '') {
     for (const letter of word.slice(0, Math.max(3, word.length - 1))) world.typeLetter(letter);
