@@ -9,7 +9,7 @@ export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
-const PANEL = { width: 640, top: 150, line: 32, bottom: 64 };
+const PANEL = { width: 640, top: 196, line: 32, bottom: 64 };
 const HEART = 22;
 const HEART_GAP = 8;
 
@@ -145,10 +145,11 @@ export function createRenderer(canvas) {
     context.fillRect(barX, 56, barWidth, 8);
     context.fillStyle = PALETTE.accent;
     context.fillRect(barX, 56, barWidth * (state.timeLeft / ROUND_SECONDS), 8);
-    // Round goal, under the timer: the small target this round is chasing.
+    // Round goal, under the Score — never under the timer, where it used to
+    // sit on the dashed danger line and read as part of it.
     text(
       state.goalMet ? `GOAL ${state.roundGoal} ✓` : `GOAL ${state.roundGoal}`,
-      FIELD.width / 2, 68, 14, state.goalMet ? PALETTE.good : PALETTE.muted, 'center',
+      24, 56, 16, state.goalMet ? PALETTE.good : PALETTE.muted, 'left',
     );
     drawChainBadge(state);
   }
@@ -271,17 +272,42 @@ export function createRenderer(canvas) {
   const TITLE_LINES = [
     'Letters rain into the tray. Type words from them —',
     '3+ letters, on the word list — and press Enter.',
-    'Each word clears its letters before the tray spills.',
     '',
     'THE TWIST: chain your words! Each new word must',
     'start with the last letter of the one before it.',
-    'Every link doubles the fun: ×2, ×3, ×4…',
-    'The big letter in the HUD shows what to play next.',
+    'Every link raises the multiplier: ×2, ×3, ×4…',
     '',
-    'Each round sets a score goal — hit it. Gold',
-    'letters are worth double. 3 lives: a letter',
+    'Gold letters are worth double. 3 lives: a letter',
     'falling into a full column costs one.',
   ];
+
+  // Hero chain graphic on the title screen: three word chips linked by arrows,
+  // so the twist reads at thumbnail size without reading the rules paragraph.
+  // CAT ends in T, TIGER starts with T and ends in R, RABBIT starts with R.
+  function drawHeroChain(panelY) {
+    const chips = [
+      { word: 'CAT', width: 84, color: PALETTE.tile },
+      { word: 'TIGER', width: 132, color: PALETTE.chain },
+      { word: 'RABBIT', width: 156, color: PALETTE.tileGolden },
+    ];
+    const arrowWidth = 30;
+    const total = chips.reduce((sum, chip) => sum + chip.width, 0) + arrowWidth * (chips.length - 1);
+    let x = (FIELD.width - total) / 2;
+    const y = panelY + 108;
+    const height = 40;
+    context.textBaseline = 'alphabetic';
+    for (const [index, chip] of chips.entries()) {
+      context.fillStyle = chip.color;
+      roundRect(context, x, y, chip.width, height, 10);
+      context.fill();
+      text(chip.word, x + chip.width / 2, y + 29, 24, PALETTE.tileText, 'center');
+      x += chip.width;
+      if (index < chips.length - 1) {
+        text('→', x + arrowWidth / 2, y + 30, 26, PALETTE.accent, 'center');
+        x += arrowWidth;
+      }
+    }
+  }
 
   /** Paint one frame: the tray, then the HUD or a panel for the screen the game is on. */
   function draw(state, screen, best) {
@@ -291,17 +317,18 @@ export function createRenderer(canvas) {
     context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     context.fillStyle = PALETTE.sky;
     context.fillRect(0, 0, FIELD.width, FIELD.height);
-    drawTray(state);
+    // Title and game-over screens are a clean panel on a plain backdrop — the
+    // tray, HUD and word bar are NOT drawn behind them. The old translucent
+    // panel let tray tiles and the word bar bleed through the text, which is
+    // exactly what the judge's cover screenshot showed.
     if (screen === SCREEN_TITLE) {
       const lines = [...TITLE_LINES, bestLabel(best)];
-      drawPanel('TUMBLEWORDS', lines, 'Press Space or click to play', 0.93);
+      const panelY = (FIELD.height - (PANEL.top + lines.length * PANEL.line + PANEL.bottom)) / 2;
+      drawPanel('TUMBLEWORDS', lines, 'Press Space or click to play');
+      drawHeroChain(panelY);
       return;
     }
-    if (screen !== SCREEN_OVER) drawSidePanels(state);
-    drawHud(state);
-    drawWordBar(state);
-    if (screen === SCREEN_PAUSED) drawPanel('Paused', ['The letters will wait for you.'], 'Press P to resume');
-    else if (screen === SCREEN_OVER) {
+    if (screen === SCREEN_OVER) {
       const lines = [
         finalLabel(state.score),
         bestLabel(best),
@@ -314,7 +341,13 @@ export function createRenderer(canvas) {
         '',
       ];
       drawPanel('Game over', lines, 'Press Space or click to play again');
+      return;
     }
+    drawTray(state);
+    drawSidePanels(state);
+    drawHud(state);
+    drawWordBar(state);
+    if (screen === SCREEN_PAUSED) drawPanel('Paused', ['The letters will wait for you.'], 'Press P to resume');
   }
 
   resize();

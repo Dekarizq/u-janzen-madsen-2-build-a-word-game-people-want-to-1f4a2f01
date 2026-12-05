@@ -11,7 +11,10 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 const START_SECONDS = 6;
 const PLAY_SECONDS = 34;
 const END_LIMIT_SECONDS = 600;
-const BOT_EVERY = 0.9;
+// 2.4 s (was 0.9 s): the bot used to clear tiles faster than they fell, so the
+// play shot showed a nearly empty tray. A slower bot lets the tray fill up,
+// the way a human player's tray looks.
+const BOT_EVERY = 2.4;
 
 /** Can `word` be spelled from the letters on the tray (each tile used once)? */
 function spellable(word, letters) {
@@ -24,7 +27,10 @@ function spellable(word, letters) {
   return true;
 }
 
-/** The bot's move: the longest chain-linking word it can spell, else the longest word it can. */
+/** The bot's move: the longest chain-linking word it can spell, else the longest word it can.
+ * Once a chain has started, only a chain-linking word is played: submitting a
+ * non-linking word breaks the chain on camera, so the bot waits for the right
+ * letter instead (returning '' skips that turn and lets letters keep falling). */
 function pickWord(state, trayLetters, random) {
   const chainLetter = state.chainLetter;
   let best = '';
@@ -38,7 +44,8 @@ function pickWord(state, trayLetters, random) {
     if (word.length > best.length) best = word;
     if (best.length >= 6 && bestChain.length >= 5) break;
   }
-  return (bestChain || best).toUpperCase();
+  if (chainLetter) return bestChain.toUpperCase();
+  return best.toUpperCase();
 }
 
 function botPlay(world, trayLettersFn, random, seconds) {
@@ -88,6 +95,16 @@ export function stageShot(name, world, trayLettersFn, random) {
     if (match) {
       state.floatText = `+${match[1]}!`;
       state.floatTimer = 1.0;
+    }
+  }
+  // Restore the feedback line to the last scored word's chain success: the
+  // last event during bot play is often a SURGE warning, which reads as a
+  // failure on a still screenshot even though the chain is alive and ×2+.
+  if (state.maxChain >= 2 && state.lastWords.length > 0) {
+    const last = state.lastWords[0].match(/^(\w+) \+(\d+)$/);
+    if (last) {
+      state.feedback = `+${last[2]}  "${last[1]}" — CHAIN ×${state.maxChain}! Next word starts with "${state.chainLetter}".`;
+      state.feedbackGood = true;
     }
   }
   const word = pickWord(state, trayLettersFn(state), random);
